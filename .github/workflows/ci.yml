@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cxx: g++ }
+          - { os: ubuntu-latest, cxx: clang++ }
+          - { os: macos-latest, cxx: clang++ }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} && cmake --build build -j
+      - run: ctest --test-dir build --output-on-failure
+      - run: ./build/sigscan -r rules --check
+      - name: Scan system libraries (must stay free of false positives)
+        if: runner.os == 'Linux'
+        run: ./build/sigscan -r rules /usr/lib/x86_64-linux-gnu -q
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DSS_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j
+      - run: ./build/ss_tests

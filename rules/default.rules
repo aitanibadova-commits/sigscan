@@ -1,0 +1,144 @@
+// Default detection rules for sigscan.
+// Each rule: meta (severity: low | medium | high | critical), strings, condition.
+
+rule EICAR_Test_File {
+  meta:
+    severity = "high"
+    description = "EICAR antivirus test file (harmless, used to check that scanners work)"
+    reference = "https://www.eicar.org/download-anti-malware-testfile/"
+  strings:
+    $eicar = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+  condition:
+    $eicar at 0 and filesize < 128
+}
+
+rule PHP_Webshell_Generic {
+  meta:
+    severity = "high"
+    description = "PHP code that executes attacker-supplied input"
+  strings:
+    $eval_b64 = "eval(base64_decode(" nocase
+    $eval_post = "eval($_POST[" nocase
+    $eval_req = "eval($_REQUEST[" nocase
+    $assert_post = "assert($_POST[" nocase
+    $system_get = "system($_GET[" nocase
+    $shell_exec = "shell_exec($_" nocase
+    $passthru = "passthru($_" nocase
+    $gz = "eval(gzinflate(base64_decode(" nocase
+  condition:
+    any of them
+}
+
+rule Linux_Reverse_Shell {
+  meta:
+    severity = "high"
+    description = "Reverse shell one-liner (common in persistence scripts and web exploitation payloads)"
+  strings:
+    $bash_tcp = "bash -i >& /dev/tcp/"
+    $sh_tcp = "sh -i >& /dev/tcp/"
+    $nc_e_sh = "nc -e /bin/sh"
+    $nc_e_bash = "nc -e /bin/bash"
+    $mkfifo = "mkfifo /tmp/f;cat /tmp/f|"
+    $py_pty = "pty.spawn(\"/bin/sh\")"
+  condition:
+    any of them
+}
+
+rule PowerShell_Download_Cradle {
+  meta:
+    severity = "high"
+    description = "PowerShell that downloads and runs code, or runs an encoded command"
+  strings:
+    $iex = "IEX" nocase
+    $invoke = "Invoke-Expression" nocase
+    $webclient = "Net.WebClient" nocase
+    $download = "DownloadString" nocase
+    $iwr = "Invoke-WebRequest" nocase
+    $enc = "-EncodedCommand" nocase
+    $hidden = "-WindowStyle Hidden" nocase
+  condition:
+    (($iex or $invoke) and ($download or $iwr or $webclient)) or ($enc and $hidden)
+}
+
+rule Credential_Dumper_Strings {
+  meta:
+    severity = "critical"
+    description = "Strings from well-known credential dumping tools"
+  strings:
+    $a = "sekurlsa::logonpasswords" nocase
+    $b = "lsadump::sam" nocase
+    $c = "privilege::debug" nocase
+    $d = "gentilkiwi" nocase
+  condition:
+    2 of them
+}
+
+rule Private_Key_Material {
+  meta:
+    severity = "high"
+    description = "Private key stored in a file (secrets should not live in code or backups)"
+  strings:
+    $rsa = "-----BEGIN RSA PRIVATE KEY-----"
+    $openssh = "-----BEGIN OPENSSH PRIVATE KEY-----"
+    $ec = "-----BEGIN EC PRIVATE KEY-----"
+    $pkcs8 = "-----BEGIN PRIVATE KEY-----"
+    $pgp = "-----BEGIN PGP PRIVATE KEY BLOCK-----"
+    $elf = { 7F 45 4C 46 }
+    $mz = { 4D 5A }
+  condition:
+    ($rsa or $openssh or $ec or $pkcs8 or $pgp) and filesize < 256KB and not $elf at 0 and not $mz at 0
+}
+
+rule Crypto_Miner {
+  meta:
+    severity = "medium"
+    description = "Cryptocurrency miner configuration or binary"
+  strings:
+    $stratum = "stratum+tcp://" nocase
+    $stratum_ssl = "stratum+ssl://" nocase
+    $xmrig = "xmrig" nocase
+    $donate = "donate-level" nocase
+  condition:
+    $stratum or $stratum_ssl or ($xmrig and $donate)
+}
+
+rule Cron_Download_And_Execute {
+  meta:
+    severity = "medium"
+    description = "Cron entry that downloads a script every few minutes and pipes it into a shell"
+  strings:
+    $every_min = "* * * * *"
+    $every_n = "*/"
+    $curl = "curl " nocase
+    $wget = "wget " nocase
+    $pipe_sh = "| sh"
+    $pipe_sh2 = "|sh"
+    $pipe_bash = "| bash"
+    $pipe_bash2 = "|bash"
+    $elf = { 7F 45 4C 46 }
+  condition:
+    ($every_min or $every_n) and ($curl or $wget) and ($pipe_sh or $pipe_sh2 or $pipe_bash or $pipe_bash2)
+    and filesize < 64KB and not $elf at 0
+}
+
+rule ELF_Packed_With_UPX {
+  meta:
+    severity = "low"
+    description = "Linux executable compressed with UPX (often used to hide malware from static analysis)"
+  strings:
+    $elf = { 7F 45 4C 46 }
+    $upx = "UPX!"
+  condition:
+    $elf at 0 and $upx
+}
+
+rule Windows_Executable {
+  meta:
+    severity = "low"
+    description = "Windows PE executable (unexpected on a Linux web server)"
+  strings:
+    $mz = { 4D 5A }
+    $dos = "This program cannot be run in DOS mode"
+  condition:
+    $mz at 0 and $dos
+}
