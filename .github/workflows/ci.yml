@@ -15,7 +15,7 @@ jobs:
           - { os: macos-latest, cxx: clang++ }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} && cmake --build build -j
       - run: ctest --test-dir build --output-on-failure
       - run: ./build/sigscan -r rules --check
@@ -26,6 +26,6 @@ jobs:
   sanitizers:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cmake -S . -B build -DSS_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j
       - run: ./build/ss_tests
